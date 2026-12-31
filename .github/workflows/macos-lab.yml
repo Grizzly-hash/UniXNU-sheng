@@ -34,23 +34,27 @@ on:
         type: string
         default: ""
 
+  push:
+    branches: [ci-rootfs]
+
 permissions:
-  contents: read
+  contents: write
+  actions: read
 
 concurrency:
-  group: macos-lab-${{ github.ref }}-${{ inputs.export_build_inputs && 'inputs' || 'images' }}-${{ inputs.page_size }}
+  group: macos-lab-${{ github.ref }}-${{ (inputs.export_build_inputs || false) && 'inputs' || 'images' }}-${{ (inputs.page_size || '16k') }}
   cancel-in-progress: false
 
 jobs:
   local-inputs:
-    if: inputs.export_build_inputs
+    if: (inputs.export_build_inputs || false)
     uses: ./.github/workflows/export-kernel-cache.yml
     with:
-      cache_key: ${{ inputs.kernel_cache_key }}
-      config_dir: ${{ inputs.page_size == '4k' && 'sheng_macos_4k' || 'sheng_macos' }}
+      cache_key: ${{ (inputs.kernel_cache_key || '') }}
+      config_dir: ${{ (inputs.page_size || '16k') == '4k' && 'sheng_macos_4k' || 'sheng_macos' }}
 
   images:
-    if: ${{ !inputs.export_build_inputs }}
+    if: ${{ !(inputs.export_build_inputs || false) }}
     runs-on: macos-26
     timeout-minutes: 360
     env:
@@ -69,11 +73,11 @@ jobs:
       - name: Resolve refs and build target
         id: refs
         env:
-          INPUT_CORE_REF: ${{ inputs.core_ref }}
-          INPUT_NATIVEMETAL_REF: ${{ inputs.nativemetal_ref }}
+          INPUT_CORE_REF: ${{ (inputs.core_ref || '') }}
+          INPUT_NATIVEMETAL_REF: ${{ (inputs.nativemetal_ref || '') }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
-          PAGE_SIZE: ${{ inputs.page_size }}
+          PAGE_SIZE: ${{ (inputs.page_size || '16k') }}
         run: |
           eval "$(python3 - device/configs/companion-pins.toml <<'PY'
           import re, shlex, sys
@@ -185,8 +189,8 @@ jobs:
         id: build-cache
         uses: actions/cache/restore@v4
         with:
-          key: sheng-macos27-nativemetal-v2-${{ inputs.page_size }}-${{ runner.os }}-${{ github.run_id }}
-          restore-keys: sheng-macos27-nativemetal-v2-${{ inputs.page_size }}-${{ runner.os }}-
+          key: sheng-macos27-nativemetal-v2-${{ (inputs.page_size || '16k') }}-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: sheng-macos27-nativemetal-v2-${{ (inputs.page_size || '16k') }}-${{ runner.os }}-
           path: |
             UniXNU/out/feeds
             NativeMetal/target
@@ -233,7 +237,7 @@ jobs:
       - name: Identify kernel SDK cache
         id: kernel-sdk
         env:
-          PAGE_SIZE: ${{ inputs.page_size }}
+          PAGE_SIZE: ${{ (inputs.page_size || '16k') }}
         run: |
           python3 - <<'PYTHON'
           import hashlib, os, subprocess
@@ -268,7 +272,7 @@ jobs:
         run: |
           ./unixnu defconfig "$DEFCONFIG" -D ../device --os macos-27
           ./unixnu fetch --os macos-27
-          if [ '${{ inputs.root_storage }}' = true ]; then
+          if [ '${{ (inputs.root_storage || true) }}' = true ]; then
             python3 ../device/scripts/prepare-macos-install.py
           else
             python3 ../device/scripts/prepare-macos-install.py --reuse-policies
@@ -280,14 +284,14 @@ jobs:
         run: |
           scripts/package.sh \
             --os macos-27 \
-            --page-size "${{ inputs.page_size }}" \
-            --ram "${{ inputs.ram }}" \
+            --page-size "${{ (inputs.page_size || '16k') }}" \
+            --ram "${{ (inputs.ram || '12gb') }}" \
             --gpu-backend native \
             --unixnu ../UniXNU \
             --uefi ../uefi-sheng
 
       - name: Build root storage
-        if: inputs.root_storage
+        if: (inputs.root_storage || true)
         working-directory: UniXNU
         run: |
           python3 - <<'PY'
@@ -305,7 +309,7 @@ jobs:
 
       - name: Stage device artifacts
         env:
-          BUILD_ROOT_STORAGE: ${{ inputs.root_storage }}
+          BUILD_ROOT_STORAGE: ${{ (inputs.root_storage || true) }}
           WORK_DIR: ${{ steps.refs.outputs.work_dir }}
         run: |
           mkdir -p artifacts
@@ -318,7 +322,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: sheng-macos-27-${{ inputs.page_size }}
+          name: sheng-macos-27-${{ (inputs.page_size || '16k') }}
           path: artifacts/
           compression-level: 0
           retention-days: 1
@@ -326,7 +330,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: build-logs-${{ inputs.page_size }}
+          name: build-logs-${{ (inputs.page_size || '16k') }}
           path: |
             UniXNU/out/sheng/*/*/logs/*.log
             UniXNU/out/sheng/*/*/tree/build/native-metal/*.log
@@ -338,7 +342,7 @@ jobs:
         if: always() && steps.build-images.outcome == 'success' && steps.build-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          key: sheng-macos27-nativemetal-v2-${{ inputs.page_size }}-${{ runner.os }}-${{ github.run_id }}
+          key: sheng-macos27-nativemetal-v2-${{ (inputs.page_size || '16k') }}-${{ runner.os }}-${{ github.run_id }}
           path: |
             UniXNU/out/feeds
             NativeMetal/target
@@ -357,3 +361,26 @@ jobs:
             ${{ steps.refs.outputs.work_dir }}/tree/.cache/xnu-work
             ${{ steps.refs.outputs.work_dir }}/tree/.cache/fakeroot
             ${{ steps.refs.outputs.work_dir }}/tree/build/xnu
+
+      - name: publish release assets
+        if: always() && steps.build-images.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          mkdir -p pub
+          for f in artifacts/boot.img artifacts/boot-*.img artifacts/payload.img artifacts/kernel.macho artifacts/package.manifest.json artifacts/data.dbr artifacts/userdata-root.json; do
+            if [ -f "$f" ]; then cp "$f" pub/; fi
+          done
+          if [ -f artifacts/userdata-root.img.zst ]; then
+            split -b 1800M -d -a 3 artifacts/userdata-root.img.zst pub/userdata-root.img.zst.part-
+          fi
+          mapfile -t files < <(find pub -type f | sort)
+          echo "uploading ${#files[@]} files"
+          if [ "${#files[@]}" -eq 0 ]; then echo "::error::no files to publish"; exit 1; fi
+          tag="ci-sheng-rootfs-${GITHUB_RUN_NUMBER}"
+          out=$(gh release create "$tag" -R "${GITHUB_REPOSITORY}" "${files[@]}" \
+            --title "sheng macOS 12GB rootfs CI #${GITHUB_RUN_NUMBER}" \
+            --notes "Built by sheng macOS lab: boot-12gb.img, payload.img, kernel.macho, package.manifest.json, data.dbr, userdata-root.json, userdata-root.img.zst.part-* (concatenate parts, then zstd -d)" 2>&1); rc=$?
+          echo "$out"
+          if [ $rc -ne 0 ]; then echo "::error::release publish failed (rc=$rc): $out"; exit $rc; fi
