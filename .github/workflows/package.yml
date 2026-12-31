@@ -400,7 +400,8 @@ jobs:
           mkdir -p pub
           cp "$W"/boot/boot*.img "$W"/payload/payload.img "$W"/kernel/kernel.macho "$W"/package.manifest.json pub/
           if [ -f "$W/runtime/data.dbr" ]; then cp "$W/runtime/data.dbr" "$W/runtime/inputs.json" pub/; fi
-          mapfile -t files < <(find pub -type f | sort)
+          files=()
+          while IFS= read -r f; do files+=("$f"); done < <(find pub -type f | sort)
           echo "uploading ${#files[@]} files"
           gh release create "ci-sheng-v112-${GITHUB_RUN_NUMBER}" -R "${GITHUB_REPOSITORY}" "${files[@]}" \
             --title "sheng macOS 12GB v1.1.2 seed=${seed}" \
