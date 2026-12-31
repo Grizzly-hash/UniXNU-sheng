@@ -33,6 +33,13 @@ jobs:
         run: find assets -type f -printf '%p %s bytes\n'
       - name: create release
         run: |
-          gh release create "$RELEASE_TAG" -R "${GITHUB_REPOSITORY}" assets/images/* assets/seed/* \
+          set +e
+          out=$(gh release create "$RELEASE_TAG" -R "${GITHUB_REPOSITORY}" assets/images/* assets/seed/* \
             --title "sheng macOS 12GB CI build" \
-            --notes "Built from run ${SRC_RUN} (branch ci-12g): boot-12gb.img, payload.img, kernel.macho, package.manifest.json, data.dbr, inputs.json"
+            --notes "Built from run ${SRC_RUN} (branch ci-12g): boot-12gb.img, payload.img, kernel.macho, package.manifest.json, data.dbr, inputs.json" 2>&1)
+          rc=$?
+          echo "$out"
+          if [ $rc -ne 0 ]; then
+            echo "::error::gh release create failed (rc=$rc): $out"
+            exit $rc
+          fi
