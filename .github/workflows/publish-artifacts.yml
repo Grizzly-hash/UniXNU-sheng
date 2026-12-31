@@ -1,0 +1,38 @@
+name: publish-artifacts
+
+on:
+  push:
+    branches: [ci-publish]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SRC_RUN: "52881094593"
+      RELEASE_TAG: "ci-sheng-1"
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: images-macos-16k-12gb
+          path: assets/images
+          run-id: 52881094593
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: installation-seed-macos-16k
+          path: assets/seed
+          run-id: 52881094593
+          github-token: ${{ github.token }}
+      - name: list files
+        run: find assets -type f -printf '%p %s bytes\n'
+      - name: create release
+        run: |
+          gh release create "$RELEASE_TAG" assets/images/* assets/seed/* \
+            --title "sheng macOS 12GB CI build" \
+            --notes "Built from run ${SRC_RUN} (branch ci-12g): boot-12gb.img, payload.img, kernel.macho, package.manifest.json, data.dbr, inputs.json"

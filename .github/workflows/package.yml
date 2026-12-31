@@ -389,7 +389,6 @@ jobs:
 
       - name: publish release assets
         if: success()
-        working-directory: device
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
