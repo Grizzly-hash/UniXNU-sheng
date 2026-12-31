@@ -33,13 +33,16 @@ jobs:
         run: find assets -type f -printf '%p %s bytes\n'
       - name: create release
         run: |
-          set +e
-          out=$(gh release create "$RELEASE_TAG" -R "${GITHUB_REPOSITORY}" assets/images/* assets/seed/* \
-            --title "sheng macOS 12GB CI build" \
-            --notes "Built from run ${SRC_RUN} (branch ci-12g): boot-12gb.img, payload.img, kernel.macho, package.manifest.json, data.dbr, inputs.json" 2>&1)
-          rc=$?
-          echo "$out"
-          if [ $rc -ne 0 ]; then
-            echo "::error::gh release create failed (rc=$rc): $out"
-            exit $rc
+          set -uo pipefail
+          mapfile -t files < <(find assets -type f | sort)
+          echo "uploading ${#files[@]} files"
+          if [ "${#files[@]}" -eq 0 ]; then echo "::error::no artifact files found"; exit 1; fi
+          if gh release view "$RELEASE_TAG" -R "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            out=$(gh release upload "$RELEASE_TAG" -R "${GITHUB_REPOSITORY}" "${files[@]}" --clobber 2>&1); rc=$?
+          else
+            out=$(gh release create "$RELEASE_TAG" -R "${GITHUB_REPOSITORY}" "${files[@]}" \
+              --title "sheng macOS 12GB CI build" \
+              --notes "Built from run ${SRC_RUN} (branch ci-12g): boot-12gb.img, payload.img, kernel.macho, package.manifest.json, data.dbr, inputs.json" 2>&1); rc=$?
           fi
+          echo "$out"
+          if [ $rc -ne 0 ]; then echo "::error::release publish failed (rc=$rc): $out"; exit $rc; fi
