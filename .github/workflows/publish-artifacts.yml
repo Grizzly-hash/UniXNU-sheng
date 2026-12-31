@@ -33,6 +33,6 @@ jobs:
         run: find assets -type f -printf '%p %s bytes\n'
       - name: create release
         run: |
-          gh release create "$RELEASE_TAG" assets/images/* assets/seed/* \
+          gh release create "$RELEASE_TAG" -R "${GITHUB_REPOSITORY}" assets/images/* assets/seed/* \
             --title "sheng macOS 12GB CI build" \
             --notes "Built from run ${SRC_RUN} (branch ci-12g): boot-12gb.img, payload.img, kernel.macho, package.manifest.json, data.dbr, inputs.json"
