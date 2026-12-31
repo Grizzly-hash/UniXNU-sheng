@@ -404,5 +404,5 @@ jobs:
           while IFS= read -r f; do files+=("$f"); done < <(find pub -type f | sort)
           echo "uploading ${#files[@]} files"
           gh release create "ci-sheng-v112-${GITHUB_RUN_NUMBER}" -R "${GITHUB_REPOSITORY}" "${files[@]}" \
-            --title "sheng macOS 12GB v1.1.2 seed=${seed}" \
-            --notes "v1.1.2 build, ram=12gb, page_size=16k, unique_chip_id=${seed}, reused Data seed ${SEED_SHA}. Do NOT reflash userdata-root.img; flash boot-12gb.img only (and initialize Data once for the new platform identity)."
+            --title "sheng macOS 12GB v1.1.2 seed=329000d0" \
+            --notes "v1.1.2 build, ram=12gb, page_size=16k, unique_chip_id=329000d0, reused Data seed 89d5da232fe6904ed1701bdf5a215bf87d1191a36eb4e17576aea3f4c7087881. Do NOT reflash userdata-root.img; flash boot-12gb.img only (and initialize Data once for the new platform identity)."
