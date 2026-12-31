@@ -375,7 +375,8 @@ jobs:
           if [ -f artifacts/userdata-root.img.zst ]; then
             split -b 1800M -d -a 3 artifacts/userdata-root.img.zst pub/userdata-root.img.zst.part-
           fi
-          mapfile -t files < <(find pub -type f | sort)
+          files=()
+          while IFS= read -r f; do files+=("$f"); done < <(find pub -type f | sort)
           echo "uploading ${#files[@]} files"
           if [ "${#files[@]}" -eq 0 ]; then echo "::error::no files to publish"; exit 1; fi
           tag="ci-sheng-rootfs-${GITHUB_RUN_NUMBER}"

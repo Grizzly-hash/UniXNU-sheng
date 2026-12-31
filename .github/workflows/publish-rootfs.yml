@@ -1,0 +1,47 @@
+name: publish-rootfs
+
+on:
+  push:
+    branches: [ci-rootfs-pub]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SRC_RUN: "52892628686"
+      RELEASE_TAG: "ci-sheng-rootfs-1"
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sheng-macos-27-16k
+          path: assets
+          run-id: 52892628686
+          github-token: ${{ github.token }}
+      - name: list files
+        run: |
+          df -h / | tail -1
+          ls -la assets
+      - name: split and create release
+        run: |
+          set -u
+          mkdir -p pub
+          for f in assets/boot.img assets/boot-*.img assets/payload.img assets/kernel.macho assets/package.manifest.json assets/data.dbr assets/userdata-root.json; do
+            if [ -f "$f" ]; then cp "$f" pub/; fi
+          done
+          if [ -f assets/userdata-root.img.zst ]; then
+            split -b 1800M -d -a 3 assets/userdata-root.img.zst pub/userdata-root.img.zst.part-
+          fi
+          ls -la pub
+          files=$(find pub -type f | sort | tr '\n' ' ')
+          echo "uploading: $files"
+          out=$(gh release create "$RELEASE_TAG" -R "${GITHUB_REPOSITORY}" $files \
+            --title "sheng macOS 12GB rootfs CI (run ${SRC_RUN})" \
+            --notes "Built by sheng macOS lab run ${SRC_RUN}: boot-12gb.img, payload.img, kernel.macho, package.manifest.json, data.dbr, userdata-root.json, userdata-root.img.zst.part-* (concatenate parts in order, then zstd -d)" 2>&1); rc=$?
+          echo "$out"
+          if [ $rc -ne 0 ]; then echo "::error::release publish failed (rc=$rc): $out"; exit $rc; fi
